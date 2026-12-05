@@ -4,29 +4,43 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>探索資源 | 聽見核心工作室</title>
+  <meta name="description" content="依關鍵字、產業類別、地區與標籤查找嘉義在地合作職人、店家與青少年職業探索場域。">
   <link rel="icon" href="favicon.ico" type="image/x-icon">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;700&display=swap">
   <link rel="stylesheet" href="./css/base.css">
   <link rel="stylesheet" href="./css/components.css">
   <link rel="stylesheet" href="./css/utilities.css">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 </head>
 <body>
   <div id="nav-placeholder"></div>
-  <main class="container-wide">
-    <header class="page-hero">
-      <span class="page-hero__label">explore</span>
-      <h1>尋找探索資源</h1>
-      <p class="page-hero__lead">從嘉義在地職人、店家與自然場域中，找到適合青少年的職業探索與自立學習機會。</p>
+  <main id="main-content" class="container-wide">
+    <header class="page-masthead">
+      <div class="page-masthead__grid">
+        <div>
+          <div class="editorial-eyebrow"><span class="editorial-eyebrow__num">DIRECTORY</span><span>EXPLORE PARTNERS</span></div>
+          <h1>尋找探索資源</h1>
+          <p class="page-masthead__lead">從嘉義在地職人、友善店家與自然場域中，篩選適合青少年的職業探索與自立學習機會。</p>
+        </div>
+        <div class="page-masthead__meta">
+          <p style="margin-bottom:8px">需要從地圖快速總覽各區分布？</p>
+          <a class="button-text" href="./index.html#resource-map">前往首頁互動地圖 →</a>
+        </div>
+      </div>
     </header>
     <div id="explore-root"></div>
   </main>
   <div id="footer-placeholder"></div>
+  <script src="./js/utils/html.js"></script>
+  <script src="./js/data/imageManifest.js"></script>
   <script src="./js/toast.js"></script>
   <script src="./js/data/siteContent.js"></script>
   <script src="./js/navFooter.js"></script>
   <script src="./js/data/providers.js"></script>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="./js/explore.js"></script>
+  <script src="./js/motion.js"></script>
+  <script src="./js/ui-select.js"></script>
   <script src="./js/main.js"></script>
 </body>
 </html>

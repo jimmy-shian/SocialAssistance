@@ -1,228 +1,98 @@
 (function () {
   const root = document.getElementById('blog-root');
   if (!root) return;
-  const labels = { all: '全部', daily: '聽見日常', news: '重要通知', interview: '人物專訪', glory: '榮耀時刻' };
-  let active = 'all';
-  function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>').replace(/"/g, '"'); }
-  function posts() { return (window.blogContent && Array.isArray(window.blogContent.posts)) ? window.blogContent.posts : []; }
-  function filtered() { return active === 'all' ? posts() : posts().filter(p => p.category === active); }
-  function parseTimelineTime(value) {
-    const text = String(value || '');
-    const year = Number((text.match(/(\d{2,3})\s*年/) || [0, 0])[1]);
-    const month = Number((text.match(/年\s*(\d{1,2})\s*月/) || [0, 0])[1]);
-    const fullYear = year > 1911 ? year : year + 1911;
-    return fullYear * 100 + month;
-  }
-  function displayTimeline(post) {
-    const timeline = Array.isArray(post.timeline) ? post.timeline.slice() : [];
-    if (post.category === 'glory') timeline.sort((a, b) => parseTimelineTime(b.time) - parseTimelineTime(a.time));
-    return timeline;
-  }
 
-  function gloryTimelineHtml(list) {
-    let allTimelineEvents = [];
-    list.forEach(post => {
-      const timeline = Array.isArray(post.timeline) ? post.timeline : [];
-      timeline.forEach(item => {
-        allTimelineEvents.push({
-          ...item,
-          postId: post.id,
-          postImage: post.image
-        });
-      });
-    });
+  const U = window.SiteUtils;
+  const LABELS = { all: '全部', daily: '聽見日常', news: '重要通知', interview: '人物專訪', glory: '榮耀時刻' };
+  const CATS = ['all', 'daily', 'news', 'interview', 'glory'];
+  const SUB_TAGS = ['職人專訪', '寒假營隊', '暑假營隊', '在地產業', '藝術文化', '團隊榮耀'];
 
-    // Sort by time (newest first, based on parseTimelineTime)
-    allTimelineEvents.sort((a, b) => parseTimelineTime(b.time) - parseTimelineTime(a.time));
+  let selectedCats = new Set();
+  let selectedTags = new Set();
+  let returnUrl = null;
+  let lastTriggerEl = null;
 
-    if (allTimelineEvents.length === 0) {
-      return `<p class="empty-text">尚無榮耀時刻紀錄</p>`;
-    }
+  function derivePostMeta(post) {
+    const title = String((post && post.title) || '');
+    const excerpt = String((post && post.excerpt) || '');
+    const cat = String((post && post.category) || '');
+    const tags = [];
+    let subject = '聽見核心團隊';
 
-    return `
-      <div class="glory-vertical-timeline">
-        ${allTimelineEvents.map((item, idx) => `
-          <div class="glory-timeline-item" style="--item-index: ${idx}">
-            <div class="glory-timeline-badge-wrapper">
-              <div class="glory-timeline-badge"></div>
-            </div>
-            <div class="glory-timeline-content">
-              <div class="glory-timeline-time">${esc(item.time)}</div>
-              <h3 class="glory-timeline-title">${esc(item.title)}</h3>
-              <p class="glory-timeline-detail">${esc(item.detail)}</p>
-            </div>
-          </div>
-        `).join('')}
-      </div>
-    `;
-  }
-
-  function postRow(post) {
-    return `<article class="article-row interactive-row" data-post-id="${esc(post.id)}">
-      <button type="button" class="image-frame article-row__image interactive-image">${post.image ? `<img src="${esc(post.image)}" alt="${esc(post.title)}" loading="lazy">` : ''}</button>
-      <div>
-        <div class="article-row__meta"><span class="category-pill">${esc(labels[post.category] || post.category || '')}</span><span class="date-text">${esc(post.date || '')}</span></div>
-        <h3><button type="button" class="plain-button-title">${esc(post.title)}</button></h3>
-        <p class="line-clamp-2">${esc(post.excerpt || post.content || '')}</p>
-      </div>
-    </article>`;
-  }
-
-  function scrollToListTitle() {
-    const target = document.getElementById('blog-list-title') || root.querySelector('.page-hero');
-    if (!target) return;
-    const header = document.querySelector('.site-header');
-    const headerHeight = header ? header.offsetHeight : 74;
-    const sidePanel = document.querySelector('.blog-layout .side-panel');
-    let offset = headerHeight;
-    if (window.innerWidth <= 980 && sidePanel) {
-      offset += sidePanel.offsetHeight;
-    } else {
-      offset += 20;
-    }
-    const targetY = target.getBoundingClientRect().top + window.scrollY - offset;
-    const startY = window.scrollY;
-    const distance = targetY - startY;
-    if (Math.abs(distance) < 5) return;
-    const duration = Math.min(800, Math.max(300, Math.abs(distance) * 0.4));
-    const startTime = performance.now();
-    function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
-    function animate(now) {
-      const elapsed = now - startTime;
-      const progress = Math.min(elapsed / duration, 1);
-      window.scrollTo(0, startY + distance * easeOutCubic(progress));
-      if (progress < 1) requestAnimationFrame(animate);
-    }
-    requestAnimationFrame(animate);
-  }
-
-  /**
-   * Parse interview Q&A content into structured HTML
-   */
-  function formatQAContent(body) {
-    const qaItems = [];
-    const lines = body.split('\n').filter(line => line.trim() !== '');
-    let currentQuestion = null;
-    let currentAnswer = [];
-
-    lines.forEach(line => {
-      if (line.startsWith('問：')) {
-        if (currentQuestion) {
-          qaItems.push({
-            question: currentQuestion,
-            answer: currentAnswer.join('\n')
-          });
-        }
-        currentQuestion = line.slice(2).trim();
-        currentAnswer = [];
-      } else if (line.startsWith('答：')) {
-        currentAnswer.push(line.slice(2).trim());
+    if (cat === 'interview') {
+      tags.push('職人專訪');
+      const personMatch = excerpt.match(/專訪[^。，\s]*?([A-Za-z]+|[\u4e00-\u9fff]{2,4})(?:[。，\s]|$)/);
+      const partnerName = title.replace(/專訪$/, '').trim();
+      if (personMatch && personMatch[1]) {
+        subject = personMatch[1] + ' · ' + partnerName;
       } else {
-        if (currentAnswer.length > 0) {
-          currentAnswer.push(line.trim());
-        }
+        subject = partnerName || '合作職人';
       }
-    });
-
-    if (currentQuestion) {
-      qaItems.push({
-        question: currentQuestion,
-        answer: currentAnswer.join('\n')
-      });
-    }
-
-    return `<div class="qa-section">
-      <div class="qa-section-label">Q&A 專訪</div>
-      ${qaItems.map((item, idx) => `
-        <div class="qa-item" style="--qa-index:${idx}">
-          <div class="qa-question">
-            <span class="qa-badge qa-badge--q">問</span>
-            <span class="qa-question-text">${esc(item.question)}</span>
-          </div>
-          <div class="qa-answer">
-            <span class="qa-badge qa-badge--a">答</span>
-            <span class="qa-answer-text">${esc(item.answer)}</span>
-          </div>
-        </div>
-      `).join('')}
-    </div>`;
-  }
-
-  function observeTimelineItems() {
-    const items = document.querySelectorAll('.glory-timeline-item');
-    if (!items.length) return;
-
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('revealed');
-          observer.unobserve(entry.target);
-        }
-      });
-    }, {
-      rootMargin: '0px 0px -80px 0px',
-      threshold: 0.1
-    });
-
-    items.forEach(item => observer.observe(item));
-  }
-
-  function render(options = {}) {
-    const list = filtered();
-    const latest = posts().slice(0, 5);
-    const cats = ['all', 'daily', 'news', 'interview', 'glory'];
-    
-    let listContent = '';
-    let headingText = `${list.length} 篇文章`;
-    
-    if (active === 'glory') {
-      const totalMilestones = list.reduce((acc, p) => acc + (Array.isArray(p.timeline) ? p.timeline.length : 0), 0);
-      headingText = `${totalMilestones} 個里程碑`;
-      listContent = gloryTimelineHtml(list);
+      if (/吉他|劇團|DJ|司儀|藝術/i.test(title + excerpt)) {
+        tags.push('藝術文化');
+      } else {
+        tags.push('在地產業');
+      }
+    } else if (cat === 'glory') {
+      subject = '聽見核心工作室';
+      tags.push('團隊榮耀');
     } else {
-      listContent = list.map(postRow).join('');
+      if (title.includes('寒假')) {
+        const y = title.match(/(\d{3})/);
+        subject = (y ? y[1] + ' ' : '') + '寒假營隊';
+        tags.push('寒假營隊');
+      } else if (title.includes('暑假')) {
+        const y = title.match(/(\d{3})/);
+        subject = (y ? y[1] + ' ' : '') + '暑假營隊';
+        tags.push('暑假營隊');
+      }
+      if (excerpt.includes('職人') || excerpt.includes('在地產業')) {
+        tags.push('在地產業');
+      }
     }
 
-    root.innerHTML = `
-      <header class="page-hero">
-        <span class="page-hero__label">news</span>
-        <h1>最新消息</h1>
-        <p class="page-hero__lead">整理活動紀錄、重要通知、人物專訪與團隊榮耀，讓合作單位與家長快速掌握近況。</p>
-      </header>
-      <div class="blog-layout">
-        <aside class="side-panel">
-          <h2>文章分類</h2>
-          <div class="chip-list">${cats.map(c => `<button class="chip category-filter ${active === c ? 'active' : ''}" type="button" data-category="${c}">${labels[c]}</button>`).join('')}</div>
-          <div class="blog-latest-posts" style="margin-top:26px">
-            <h3>新著文章</h3>
-            <div class="footer-links" style="gap:12px">${latest.map(p => `<button type="button" class="button-text footer-copy" data-open="${esc(p.id)}">${esc(p.title)}</button>`).join('')}</div>
-          </div>
-        </aside>
-        <section>
-          <div id="blog-list-title" class="blog-list-heading"><h2 style="margin:0">${esc(labels[active])}</h2><span class="date-text">${headingText}</span></div>
-          <div>${listContent}</div>
-        </section>
-      </div>`;
-    bind();
-    if (active === 'glory') {
-      observeTimelineItems();
-    }
-    if (options.scrollToTitle) requestAnimationFrame(scrollToListTitle);
+    return { subject: subject, tags: Array.from(new Set(tags)) };
   }
 
-  // ── Return URL management ──
-  // When coming from provider-detail.js with ?from= parameter, store the
-  // return URL so that closing the blog modal navigates back instead of
-  // staying on blog.html.
+  function sortedPosts() {
+    const raw = (window.blogContent && Array.isArray(window.blogContent.posts)) ? window.blogContent.posts : [];
+    return raw
+      .map(function (p, idx) {
+        return { post: p, idx: idx, score: U.parseDateScore(p && p.date), meta: derivePostMeta(p) };
+      })
+      .sort(function (a, b) {
+        return (b.score - a.score) || (a.idx - b.idx);
+      });
+  }
 
-  let _returnUrl = null;
+  function filteredEntries() {
+    return sortedPosts().filter(function (entry) {
+      const catOk = selectedCats.size === 0 || selectedCats.has(entry.post.category);
+      const tagOk = selectedTags.size === 0 || entry.meta.tags.some(function (t) { return selectedTags.has(t); });
+      return catOk && tagOk;
+    });
+  }
+
+  function activeHeadingLabel() {
+    const parts = [];
+    if (selectedCats.size === 0 && selectedTags.size === 0) return '全部最新消息';
+    selectedCats.forEach(function (c) { parts.push(LABELS[c] || c); });
+    selectedTags.forEach(function (t) { parts.push(t); });
+    return parts.join(' ＋ ');
+  }
+
+  function singleSelectedCategory() {
+    if (selectedCats.size === 1 && selectedTags.size === 0) {
+      return Array.from(selectedCats)[0];
+    }
+    return 'all';
+  }
 
   function initReturnUrl() {
     const url = new URL(location.href);
     const from = url.searchParams.get('from');
     if (from) {
-      _returnUrl = decodeURIComponent(from);
-      // Clean the URL so refresh / share doesn't keep the from param
+      returnUrl = U.sanitizeReturnUrl(from);
       url.searchParams.delete('from');
       history.replaceState(null, '', url.pathname + url.search + url.hash);
     }
@@ -230,74 +100,448 @@
 
   initReturnUrl();
 
-  function modalContent(post) {
-    const body = post.content || post.excerpt || '';
-    const images = Array.isArray(post.images) && post.images.length ? post.images : (post.image ? [post.image] : []);
-    const timeline = displayTimeline(post);
+  function emptyStateHtml() {
+    return '<div class="empty-state-box" role="status">' +
+      '<div class="empty-state-box__title">無符合項目</div>' +
+      '<p class="empty-state-box__desc">目前篩選條件沒有相符文章。</p>' +
+      '<button type="button" class="button-secondary" data-clear-blog-filters>清除篩選</button>' +
+    '</div>';
+  }
 
-    // Use structured Q&A format for interview posts
+  function gloryChronicleHtml(entries) {
+    const events = [];
+    entries.forEach(function (entry) {
+      (Array.isArray(entry.post.timeline) ? entry.post.timeline : []).forEach(function (item) {
+        events.push(item);
+      });
+    });
+    events.sort(function (a, b) {
+      return U.parseRocTimelineScore(b.time) - U.parseRocTimelineScore(a.time);
+    });
+    if (!events.length) return emptyStateHtml();
+    return '<div class="chronicle-list">' +
+      events.map(function (item) {
+        return '<article class="chronicle-item">' +
+          '<div class="chronicle-item__time tabular-nums">' + U.escapeHtml(item.time) + '</div>' +
+          '<div><h3>' + U.escapeHtml(item.title) + '</h3><p>' + U.escapeHtml(item.detail) + '</p></div>' +
+        '</article>';
+      }).join('') +
+    '</div>';
+  }
+
+  function postRow(entry) {
+    const post = entry.post;
+    const meta = entry.meta;
+    const hasRealCover = !U.isPlaceholderCover(post.image);
+    return '<article class="article-row' + (hasRealCover ? '' : ' article-row--text-only') + '">' +
+      (hasRealCover
+        ? '<button type="button" class="article-row__image" data-open="' + U.escapeHtml(post.id) + '" aria-label="閱讀 ' + U.escapeHtml(post.title) + '">' +
+            U.buildImgTag(post.image, post.title, { preferredWidth: 480, sizes: '220px' }) +
+          '</button>'
+        : '') +
+      '<div>' +
+        '<div class="meta-line">' +
+          '<span class="meta-tag meta-tag--' + U.escapeHtml(post.category || 'daily') + '">' + U.escapeHtml(LABELS[post.category] || post.category || '') + '</span>' +
+          '<span class="meta-subject">' + U.escapeHtml(meta.subject) + '</span>' +
+          '<span class="tabular-nums">' + U.escapeHtml(post.date || '') + '</span>' +
+        '</div>' +
+        '<h3><button type="button" class="plain-button-title" data-open="' + U.escapeHtml(post.id) + '">' + U.escapeHtml(post.title) + '</button></h3>' +
+        '<p class="line-clamp-2">' + U.escapeHtml(post.excerpt || post.content || '') + '</p>' +
+        (meta.tags.length
+          ? '<div class="post-subtags">' + meta.tags.map(function (t) { return '<span class="post-subtag">#' + U.escapeHtml(t) + '</span>'; }).join('') + '</div>'
+          : '') +
+      '</div>' +
+    '</article>';
+  }
+
+  function formatQAContent(body) {
+    const qaItems = [];
+    const lines = String(body || '').split('\n').filter(function (l) { return l.trim() !== ''; });
+    let currentQ = null;
+    let currentA = [];
+
+    lines.forEach(function (line) {
+      if (line.startsWith('問：')) {
+        if (currentQ) qaItems.push({ q: currentQ, a: currentA.join('\n') });
+        currentQ = line.slice(2).trim();
+        currentA = [];
+      } else if (line.startsWith('答：')) {
+        currentA.push(line.slice(2).trim());
+      } else if (currentA.length) {
+        currentA.push(line.trim());
+      }
+    });
+    if (currentQ) qaItems.push({ q: currentQ, a: currentA.join('\n') });
+
+    return '<div class="qa-section">' +
+      qaItems.map(function (item) {
+        return '<div class="qa-item">' +
+          '<div class="qa-question"><span class="qa-badge qa-badge--q">Q</span><span>' + U.escapeHtml(item.q) + '</span></div>' +
+          '<div class="qa-answer"><span class="qa-badge qa-badge--a">A</span><span>' + U.escapeHtml(item.a) + '</span></div>' +
+        '</div>';
+      }).join('') +
+    '</div>';
+  }
+
+  function syncBodyLock() {
+    const drawer = document.getElementById('blog-drawer');
+    const modal = document.getElementById('blog-lightbox-modal');
+    const lb = document.getElementById('global-lightbox');
+    const locked = Boolean(
+      (drawer && drawer.classList.contains('open')) ||
+      (modal && modal.classList.contains('open')) ||
+      (lb && lb.classList.contains('open'))
+    );
+    document.body.classList.toggle('modal-open', locked);
+  }
+
+  function setDrawerOpen(open) {
+    const drawer = document.getElementById('blog-drawer');
+    const backdrop = document.getElementById('blog-drawer-backdrop');
+    const fab = document.getElementById('blog-fab');
+    if (!drawer) return;
+    drawer.classList.toggle('open', open);
+    if (backdrop) backdrop.classList.toggle('open', open);
+    if (fab) fab.setAttribute('aria-expanded', String(open));
+    syncBodyLock();
+  }
+
+  function buildShell() {
+    const latest = sortedPosts().slice(0, 5);
+
+    root.innerHTML =
+      '<div class="drawer-backdrop" id="blog-drawer-backdrop"></div>' +
+      '<header class="page-masthead">' +
+        '<div class="editorial-eyebrow"><span class="editorial-eyebrow__num">JOURNAL</span><span>FIELD NOTES &amp; NEWS</span></div>' +
+        '<h1>最新消息</h1>' +
+        '<p class="page-masthead__lead">整理活動紀實、重要通知、在地職人人物專訪與榮耀時刻，支援多標籤疊加篩選，快速找到關心的對象與活動。</p>' +
+      '</header>' +
+      '<div class="blog-layout">' +
+        '<aside class="side-panel mobile-drawer-panel" id="blog-drawer" aria-label="文章分類與最新文章">' +
+          '<div class="drawer-handle" aria-hidden="true"></div>' +
+          '<div class="drawer-header">' +
+            '<strong>分類與標籤篩選</strong>' +
+            '<button type="button" class="drawer-close-btn" data-close-blog-drawer aria-label="關閉分類">關閉</button>' +
+          '</div>' +
+          '<h2>文章分類</h2>' +
+          '<div class="chip-list" id="blog-cat-chips">' +
+            CATS.map(function (c) {
+              return '<button class="chip category-filter chip--' + c + '" type="button" data-category="' + c + '" aria-pressed="false">' + LABELS[c] + '</button>';
+            }).join('') +
+          '</div>' +
+          '<div style="margin-top:22px">' +
+            '<div class="editorial-eyebrow"><span class="editorial-eyebrow__num">TOPICS</span><span>主題與對象標籤</span></div>' +
+            '<div class="chip-list" id="blog-subtag-chips">' +
+              SUB_TAGS.map(function (t) {
+                return '<button class="chip" type="button" data-subtag="' + U.escapeHtml(t) + '" aria-pressed="false">' + U.escapeHtml(t) + '</button>';
+              }).join('') +
+            '</div>' +
+          '</div>' +
+          '<div style="margin-top:26px">' +
+            '<div class="editorial-eyebrow"><span class="editorial-eyebrow__num">RECENT</span><span>最新發布</span></div>' +
+            '<div class="blog-latest-list">' +
+              latest.map(function (entry) {
+                return '<button type="button" class="blog-latest-btn" data-open="' + U.escapeHtml(entry.post.id) + '">' +
+                  '<span class="blog-latest-btn__meta tabular-nums">' + U.escapeHtml(entry.post.date || '') + ' · ' + U.escapeHtml(entry.meta.subject) + '</span>' +
+                  '<span class="blog-latest-btn__title">' + U.escapeHtml(entry.post.title) + '</span>' +
+                '</button>';
+              }).join('') +
+            '</div>' +
+          '</div>' +
+          '<div class="drawer-footer-bar">' +
+            '<div class="drawer-footer-actions">' +
+              '<button type="button" class="button-primary" id="blog-drawer-apply" data-close-blog-drawer>查看結果</button>' +
+              '<button type="button" class="button-secondary hidden" id="blog-drawer-reset" data-clear-blog-filters>重設</button>' +
+            '</div>' +
+          '</div>' +
+        '</aside>' +
+        '<section>' +
+          '<div class="blog-mobile-bar">' +
+            '<select id="blog-category-select" aria-label="篩選文章分類">' +
+              CATS.map(function (c) {
+                return '<option value="' + c + '">' + LABELS[c] + '</option>';
+              }).join('') +
+            '</select>' +
+          '</div>' +
+          '<div id="blog-list-title" class="blog-list-heading">' +
+            '<h2 id="blog-heading-text" style="margin:0"></h2>' +
+            '<span id="blog-count-text" class="text-muted tabular-nums" style="font-size:14px"></span>' +
+          '</div>' +
+          '<div id="blog-results-container" aria-live="polite"></div>' +
+        '</section>' +
+      '</div>' +
+      '<div class="floating-drawer-bar">' +
+        '<button type="button" class="floating-fab" id="blog-fab" aria-expanded="false" aria-controls="blog-drawer">' +
+          '<span id="blog-fab-label">多標籤篩選</span>' +
+        '</button>' +
+      '</div>';
+
+    if (window.UiSelect) window.UiSelect.init(root);
+  }
+
+  function renderResults(options) {
+    const opts = options || {};
+    const list = filteredEntries();
+    const isGloryOnly = selectedCats.size === 1 && selectedCats.has('glory') && selectedTags.size === 0;
+    const totalActiveFilters = selectedCats.size + selectedTags.size;
+    let listHtml = '';
+    let countText = list.length + ' 篇文章';
+    let drawerApplyText = list.length ? ('查看結果 · ' + list.length) : '無符合項目';
+
+    if (isGloryOnly) {
+      const total = list.reduce(function (acc, entry) {
+        return acc + (Array.isArray(entry.post.timeline) ? entry.post.timeline.length : 0);
+      }, 0);
+      countText = total + ' 個里程碑';
+      drawerApplyText = total ? ('查看結果 · ' + total) : '無符合項目';
+      listHtml = gloryChronicleHtml(list);
+    } else {
+      listHtml = list.length ? list.map(postRow).join('') : emptyStateHtml();
+    }
+
+    const headingEl = document.getElementById('blog-heading-text');
+    const countEl = document.getElementById('blog-count-text');
+    const resultsEl = document.getElementById('blog-results-container');
+    const fabLabel = document.getElementById('blog-fab-label');
+    const applyBtn = document.getElementById('blog-drawer-apply');
+    const resetBtn = document.getElementById('blog-drawer-reset');
+    const sel = document.getElementById('blog-category-select');
+
+    if (headingEl) headingEl.textContent = activeHeadingLabel();
+    if (countEl) countEl.textContent = countText;
+    if (resultsEl) resultsEl.innerHTML = listHtml;
+    if (fabLabel) fabLabel.textContent = '多標籤篩選' + (totalActiveFilters ? ' · ' + totalActiveFilters : '');
+    if (applyBtn) applyBtn.textContent = drawerApplyText;
+    if (resetBtn) resetBtn.classList.toggle('hidden', totalActiveFilters === 0);
+
+    root.querySelectorAll('#blog-cat-chips [data-category]').forEach(function (btn) {
+      const c = btn.dataset.category;
+      const isActive = c === 'all' ? (selectedCats.size === 0 && selectedTags.size === 0) : selectedCats.has(c);
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
+    });
+
+    root.querySelectorAll('#blog-subtag-chips [data-subtag]').forEach(function (btn) {
+      const isActive = selectedTags.has(btn.dataset.subtag);
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
+    });
+
+    if (sel) {
+      sel.value = singleSelectedCategory();
+      if (window.UiSelect) window.UiSelect.sync(sel);
+    }
+
+    if (window.SiteMotion && resultsEl) window.SiteMotion.observe(resultsEl);
+    if (opts.scrollToTitle) {
+      U.smoothScrollTo('blog-list-title', 96);
+    }
+  }
+
+  let activeModalFolio = [];
+
+  function modalContent(post) {
+    const meta = derivePostMeta(post);
+    const body = post.content || post.excerpt || '';
+    const rawImages = Array.isArray(post.images) && post.images.length ? post.images : (post.image ? [post.image] : []);
+    const images = rawImages.map(function (s) { return U.sanitizeImageUrl(s); }).filter(function (s) { return s && !U.isPlaceholderCover(s); });
+    activeModalFolio = images.map(function (src) {
+      return {
+        src: src,
+        title: post.title || '文章圖版',
+        caption: [post.date, post.excerpt].filter(Boolean).join(' · ')
+      };
+    });
+    const showCover = !U.isPlaceholderCover(post.image);
+    const timeline = (Array.isArray(post.timeline) ? post.timeline.slice() : []).sort(function (a, b) {
+      return post.category === 'glory' ? (U.parseRocTimelineScore(b.time) - U.parseRocTimelineScore(a.time)) : 0;
+    });
     const formattedBody = (post.category === 'interview' && body.includes('問：') && body.includes('答：'))
       ? formatQAContent(body)
-      : body.split('\n').filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('');
+      : body.split('\n').filter(Boolean).map(function (p) { return '<p>' + U.escapeHtml(p) + '</p>'; }).join('');
+    const externalLink = (post.link && post.link !== './blog.html')
+      ? U.sanitizeUrl(post.link, { protocols: ['https:', 'http:'], fallback: '' })
+      : '';
 
-    return `<div class="stack-sm">
-      ${post.image ? `<div class="image-frame interactive-image" style="aspect-ratio:16/9;border-radius:var(--radius-card)"><img src="${esc(post.image)}" alt="${esc(post.title)}"></div>` : ''}
-      <div class="article-row__meta"><span class="category-pill">${esc(labels[post.category] || post.category || '')}</span><span class="date-text">${esc(post.date || '')}</span></div>
-      <h2 id="blog-modal-title">${esc(post.title)}</h2>
-      ${formattedBody}
-      ${timeline.length ? `<div class="timeline-list blog-glory-timeline">${timeline.map(t => `<div class="timeline-item interactive-line"><div class="timeline-time">${esc(t.time)}</div><div><h3>${esc(t.title)}</h3><p>${esc(t.detail)}</p></div></div>`).join('')}</div>` : ''}
-      ${images.length > 1 ? `<div class="case-gallery">${images.map((src, i) => `<button type="button" data-lightbox="${esc(images.join('|'))}" data-index="${i}"><span class="image-frame interactive-image"><img src="${esc(src)}" alt="文章照片" loading="lazy"></span></button>`).join('')}</div>` : ''}
-      ${post.link && post.link !== './blog.html' ? `<a class="button-primary" href="${esc(post.link)}" target="_blank" rel="noopener">前往連結</a>` : ''}
-    </div>`;
+    return '<div class="stack-sm">' +
+      (showCover
+        ? '<div class="blog-modal-cover">' +
+            '<div class="blog-modal-cover__img">' + U.buildImgTag(post.image, post.title, { preferredWidth: 960, sizes: '(max-width: 860px) 100vw, 760px' }) + '</div>' +
+          '</div>'
+        : '') +
+      '<div class="meta-line">' +
+        '<span class="meta-tag meta-tag--' + U.escapeHtml(post.category || 'daily') + '">' + U.escapeHtml(LABELS[post.category] || post.category || '') + '</span>' +
+        '<span class="meta-subject">' + U.escapeHtml(meta.subject) + '</span>' +
+        '<span class="tabular-nums">' + U.escapeHtml(post.date || '') + '</span>' +
+      '</div>' +
+      '<h2 id="blog-modal-title">' + U.escapeHtml(post.title) + '</h2>' +
+      formattedBody +
+      (timeline.length
+        ? '<div class="chronicle-list">' +
+            timeline.map(function (t) {
+              return '<div class="chronicle-item"><div class="chronicle-item__time tabular-nums">' + U.escapeHtml(t.time) + '</div><div><h3>' + U.escapeHtml(t.title) + '</h3><p>' + U.escapeHtml(t.detail) + '</p></div></div>';
+            }).join('') +
+          '</div>'
+        : '') +
+      (images.length > 1
+        ? '<div class="case-gallery">' +
+            images.map(function (src, i) {
+              return '<button type="button" data-modal-folio="' + i + '" aria-label="放大文章照片 ' + (i + 1) + '">' +
+                U.buildImgTag(src, '文章照片 ' + (i + 1), { preferredWidth: 480, sizes: '200px' }) +
+              '</button>';
+            }).join('') +
+          '</div>'
+        : '') +
+      (externalLink ? '<div style="margin-top:16px"><a class="button-primary" href="' + U.escapeHtml(externalLink) + '" target="_blank" rel="noopener noreferrer">前往相關連結 ↗</a></div>' : '') +
+    '</div>';
+  }
+
+  function ensureModal() {
+    let modal = document.getElementById('blog-lightbox-modal');
+    if (modal) return modal;
+    modal = document.createElement('div');
+    modal.id = 'blog-lightbox-modal';
+    modal.className = 'blog-lightbox-modal';
+    modal.setAttribute('aria-hidden', 'true');
+    modal.innerHTML =
+      '<div class="blog-lightbox-backdrop" data-close-blog></div>' +
+      '<article class="blog-lightbox-panel" role="dialog" aria-modal="true" aria-labelledby="blog-modal-title">' +
+        '<div class="blog-lightbox-topbar">' +
+          '<button type="button" class="blog-lightbox-close" data-close-blog aria-label="關閉">×</button>' +
+        '</div>' +
+        '<div class="blog-lightbox-body"></div>' +
+      '</article>';
+    document.body.appendChild(modal);
+
+    modal.addEventListener('click', function (e) {
+      if (e.target.closest('[data-close-blog]')) {
+        closeModal();
+        return;
+      }
+      const lbBtn = e.target.closest('[data-modal-folio]');
+      if (lbBtn && window.Lightbox && activeModalFolio.length) {
+        window.Lightbox.ensureLightbox().open(Number(lbBtn.dataset.modalFolio || 0), activeModalFolio);
+      }
+    });
+
+    return modal;
   }
 
   function openPost(id) {
-    const post = posts().find(p => String(p.id) === String(id));
-    if (!post) return;
-    let modal = document.getElementById('blog-lightbox-modal');
-    if (!modal) {
-      modal = document.createElement('div');
-      modal.id = 'blog-lightbox-modal';
-      modal.className = 'blog-lightbox-modal';
-      modal.setAttribute('aria-hidden', 'true');
-      modal.innerHTML = '<div class="blog-lightbox-backdrop" data-close-blog></div><article class="blog-lightbox-panel" role="dialog" aria-modal="true" aria-labelledby="blog-modal-title"><button type="button" class="blog-lightbox-close" data-close-blog aria-label="關閉">×</button><div class="blog-lightbox-body"></div></article>';
-      document.body.appendChild(modal);
-      modal.addEventListener('click', e => { if (e.target.closest('[data-close-blog]')) closeModal(); });
-      document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
-    }
-    modal.querySelector('.blog-lightbox-body').innerHTML = modalContent(post);
+    const found = sortedPosts().find(function (entry) { return String(entry.post.id) === String(id); });
+    if (!found) return;
+    setDrawerOpen(false);
+    lastTriggerEl = document.activeElement;
+    const modal = ensureModal();
+    const bodyEl = modal.querySelector('.blog-lightbox-body');
+    bodyEl.innerHTML = modalContent(found.post);
+    bodyEl.scrollTop = 0;
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
-    document.body.classList.add('modal-open');
-    modal.querySelectorAll('[data-lightbox]').forEach(btn => btn.addEventListener('click', () => {
-      const sources = (btn.dataset.lightbox || '').split('|').filter(Boolean);
-      if (window.Lightbox) window.Lightbox.ensureLightbox().open(Number(btn.dataset.index || 0), sources);
-    }));
+    syncBodyLock();
+    const closeBtn = modal.querySelector('.blog-lightbox-close');
+    if (closeBtn) closeBtn.focus();
   }
 
   function closeModal() {
     const modal = document.getElementById('blog-lightbox-modal');
-    if (!modal) return;
+    if (!modal || !modal.classList.contains('open')) return;
     modal.classList.remove('open');
     modal.setAttribute('aria-hidden', 'true');
-    document.body.classList.remove('modal-open');
-
-    // If the user came from another page (e.g. provider-detail), navigate back
-    if (_returnUrl) {
-      window.location.href = _returnUrl;
+    syncBodyLock();
+    if (returnUrl) {
+      window.location.href = returnUrl;
+      return;
+    }
+    if (lastTriggerEl && typeof lastTriggerEl.focus === 'function') {
+      lastTriggerEl.focus();
     }
   }
 
-  function bind() {
-    document.querySelectorAll('[data-category]').forEach(btn => btn.addEventListener('click', () => {
-      active = btn.dataset.category || 'all';
-      render({ scrollToTitle: true });
-    }));
-    document.querySelectorAll('[data-open]').forEach(btn => btn.addEventListener('click', () => openPost(btn.dataset.open)));
-    document.querySelectorAll('[data-post-id]').forEach(row => row.addEventListener('click', () => openPost(row.dataset.postId)));
+  function scrollToTopSmooth() {
+    window.scrollTo({ top: 0, behavior: U.prefersReducedMotion() ? 'auto' : 'smooth' });
   }
 
-  render();
-  const id = new URL(location.href).searchParams.get('id');
-  if (id) setTimeout(() => openPost(id), 80);
+  root.addEventListener('click', function (e) {
+    if (e.target.closest('#blog-fab')) {
+      const drawer = document.getElementById('blog-drawer');
+      setDrawerOpen(!(drawer && drawer.classList.contains('open')));
+      return;
+    }
+    if (e.target.closest('#blog-drawer-apply')) {
+      setDrawerOpen(false);
+      scrollToTopSmooth();
+      return;
+    }
+    if (e.target.closest('[data-close-blog-drawer]') || e.target.id === 'blog-drawer-backdrop') {
+      setDrawerOpen(false);
+      return;
+    }
+    if (e.target.closest('[data-clear-blog-filters]')) {
+      selectedCats.clear();
+      selectedTags.clear();
+      renderResults({ scrollToTitle: window.innerWidth > 980 });
+      return;
+    }
+    const catBtn = e.target.closest('[data-category]');
+    if (catBtn) {
+      const cat = catBtn.dataset.category || 'all';
+      if (cat === 'all') {
+        selectedCats.clear();
+        selectedTags.clear();
+      } else if (selectedCats.has(cat)) {
+        selectedCats.delete(cat);
+      } else {
+        selectedCats.add(cat);
+      }
+      renderResults({ scrollToTitle: window.innerWidth > 980 });
+      return;
+    }
+    const tagBtn = e.target.closest('[data-subtag]');
+    if (tagBtn) {
+      const tag = tagBtn.dataset.subtag || '';
+      if (selectedTags.has(tag)) selectedTags.delete(tag);
+      else if (tag) selectedTags.add(tag);
+      renderResults({ scrollToTitle: window.innerWidth > 980 });
+      return;
+    }
+    const openBtn = e.target.closest('[data-open]');
+    if (openBtn) {
+      openPost(openBtn.dataset.open);
+    }
+  });
+
+  root.addEventListener('change', function (e) {
+    const sel = e.target.closest('#blog-category-select');
+    if (!sel) return;
+    const val = sel.value || 'all';
+    selectedCats.clear();
+    selectedTags.clear();
+    if (val !== 'all') selectedCats.add(val);
+    setDrawerOpen(false);
+    renderResults();
+    scrollToTopSmooth();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    const lb = document.getElementById('global-lightbox');
+    if (lb && lb.classList.contains('open')) return;
+    const modal = document.getElementById('blog-lightbox-modal');
+    if (modal && modal.classList.contains('open')) {
+      closeModal();
+      return;
+    }
+    const drawer = document.getElementById('blog-drawer');
+    if (drawer && drawer.classList.contains('open')) {
+      setDrawerOpen(false);
+      const fab = document.getElementById('blog-fab');
+      if (fab && typeof fab.focus === 'function') fab.focus();
+    }
+  });
+
+  buildShell();
+  renderResults();
+  const initialId = new URL(location.href).searchParams.get('id');
+  if (initialId) setTimeout(function () { openPost(initialId); }, 60);
 })();

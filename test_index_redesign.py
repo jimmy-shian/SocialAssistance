@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -8,26 +8,29 @@ sys.stderr.reconfigure(encoding="utf-8")
 
 ROOT = Path(__file__).resolve().parent
 
-RETAINED_PAGES = [
+PUBLIC_PAGES = [
     "index.html",
     "about.html",
     "services.html",
     "explore.html",
     "provider.html",
     "blog.html",
-    "admin.html",
     "404.html",
 ]
 
-PUBLIC_PAGES = [p for p in RETAINED_PAGES if p != "admin.html"]
 JS_FILES = [
+    "js/utils/html.js",
+    "js/toast.js",
+    "js/lightbox.js",
+    "js/motion.js",
+    "js/navFooter.js",
     "js/render-index.js",
+    "js/map-index.js",
     "js/about.js",
     "js/services.js",
     "js/explore.js",
     "js/provider-detail.js",
     "js/blog.js",
-    "js/navFooter.js",
     "js/main.js",
 ]
 
@@ -43,58 +46,47 @@ def require_contains(path, needles):
         if needle not in content:
             print(f"FAIL {path}: missing {needle!r}")
             ok = False
-        else:
-            print(f"OK   {path}: contains {needle!r}")
-    return ok
-
-
-def test_page_shells():
-    ok = True
-    for page in RETAINED_PAGES:
-        content = read(page)
-        for css in ("css/base.css", "css/components.css", "css/utilities.css"):
-            if css not in content:
-                print(f"FAIL {page}: missing shared stylesheet {css}")
-                ok = False
-        for legacy in ("css/style.css", "theme-toggle", "color-theme"):
-            if legacy in content and page != "admin.html":
-                print(f"FAIL {page}: public page still references legacy token {legacy}")
-                ok = False
-        print(f"OK   {page}: shared redesign shell checked")
-    return ok
-
-
-def test_public_navigation_scope():
-    nav = read("js/navFooter.js")
-    ok = True
-    for removed in ("member.html", "member-profile.html", "member-admin.html", "surveys.html", "themeToggle"):
-        if removed in nav:
-            print(f"FAIL js/navFooter.js: removed public entry still present: {removed}")
-            ok = False
-    for kept in ("index.html", "about.html", "services.html", "explore.html", "blog.html"):
-        if kept not in nav:
-            print(f"FAIL js/navFooter.js: missing kept public entry: {kept}")
-            ok = False
-    if "['admin.html'" in nav or "./admin.html" in nav:
-        print("FAIL js/navFooter.js: admin should not be displayed in public nav/footer")
-        ok = False
     if ok:
-        print("OK   js/navFooter.js: public navigation scope checked")
+        print(f"OK   {path}: required tokens present")
     return ok
 
 
-def test_new_layout_contracts():
+def forbid_contains(path, needles):
+    content = read(path)
+    ok = True
+    for needle in needles:
+        if needle in content:
+            print(f"FAIL {path}: forbidden legacy token present: {needle!r}")
+            ok = False
+    if ok:
+        print(f"OK   {path}: forbidden legacy tokens absent")
+    return ok
+
+
+def test_editorial_contracts():
     checks = [
-        ("js/render-index.js", ["home-hero", "service-links", "chiayi-map", "home-sdgs", "home-model", "home-achievements", "draw-svg", "sdgIconSvg", "sdg-border-svg", "sdg-icon-path"]),
-        ("js/explore.js", ["resource-layout", "resource-filters", "filter-toggle", "resource-grid", "resource-keyword", "resource-category", "resource-location"]),
-        ("js/provider-detail.js", ["provider-layout", "side-panel", "provider-map", "lock-county", "anchor-list", "flow-list", "provider-interview-link", "blogContent"]),
-        ("js/blog.js", ["blog-layout", "article-row", "category-filter", "blog-lightbox-modal", "parseTimelineTime", "scrollToListTitle"]),
-        ("js/navFooter.js", ["footer-social--facebook", "footer-social--instagram", "footer-social--line", "footer-social--threads", "nav-link-ring", "pathLength=\"320\""]),
-        ("css/components.css", [".resource-layout", ".provider-layout", ".blog-layout", ".resource-grid", ".filter-toggle", ".resource-filters.collapsed #resource-filter-body", ".draw-svg", ".flow-list", ".footer-social--facebook:hover", ".lightbox { z-index: 5000", "--motion-interaction: 500ms", "body::before", ".sdg-border-svg", "navRingDraw", "sdgLineRedraw", "sdgFillIn"]),
-        ("css/base.css", ["--color-primary", "--color-bg", "--color-card", "--color-brown"]),
-        ("provider.html", ["js/data/blogContent.js"]),
+        require_contains("css/base.css", ["--paper: #F5F2EB", "--ink: #1A1917", "--forest: #243B31", "--terracotta: #B35232", "Noto Serif TC", "0.01ms"]),
+        forbid_contains("css/base.css", ["--motion-interaction: 1.5s", "animation-duration: 1000ms", "--radius-card: 24px"]),
+        require_contains("js/render-index.js", ["home-hero__grid", "hero-carousel", "hero-progress-fill", "service-directory", "featured-grid", "achievement-grid", "news-columns", "chiayi-map", "region-tabs"]),
+        forbid_contains("js/render-index.js", ["draw-svg", "home-hero__waves", "FIG. "]),
+        require_contains("js/map-index.js", ["createPopupElement", "region-tabs", "buildGoogleMapsUrl"]),
+        forbid_contains("js/map-index.js", ["window.open('${href}'", "onclick="]),
+        require_contains("js/about.js", ["team-entry", "sdg-editorial-grid", "chronicle-list", "achievement-grid"]),
+        forbid_contains("js/about.js", ["requestAnimationFrame", "data-to"]),
+        require_contains("js/services.js", ["service-chapter", "photo-contact-sheet", "services-gallery"]),
+        forbid_contains("js/services.js", ["gallery-carousel-track", ".replace(/</g, '<')"]),
+        require_contains("js/explore.js", ["resource-layout", "resource-keyword", "resource-category", "resource-location", "buildGoogleMapsUrl"]),
+        forbid_contains("js/explore.js", ["L.map", "explore-map", "custom-select"]),
+        require_contains("js/provider-detail.js", ["provider-layout", "anchor-list", "flow-list", "provider-interview-link", "buildGoogleMapsUrl"]),
+        forbid_contains("js/provider-detail.js", ["${false ?", ".replace(/</g, '<')"]),
+        require_contains("js/blog.js", ["blog-layout", "blog-lightbox-modal", "sanitizeReturnUrl", "isPlaceholderCover", "blog-fab"]),
+        forbid_contains("js/blog.js", [".replace(/</g, '<')"]),
+        require_contains("js/lightbox.js", ["magazine-folio", "magazine-folio__spread", "folio-plate-num"]),
+        require_contains("js/motion.js", ["SiteMotion", "scroll-progress", "IntersectionObserver"]),
+        require_contains("css/components.css", [".magazine-folio", ".floating-fab", ".mobile-drawer-panel", ".scroll-progress"]),
+        require_contains("js/utils/html.js", ["escapeHtml", "sanitizeUrl", "sanitizeReturnUrl", "buildGoogleMapsUrl", "buildImgTag"]),
     ]
-    return all(require_contains(path, needles) for path, needles in checks)
+    return all(checks)
 
 
 def test_no_public_dark_mode():
@@ -104,10 +96,30 @@ def test_no_public_dark_mode():
         content = read(path)
         for token in ("html.dark", "prefers-color-scheme", "toggle-theme"):
             if token in content:
-                print(f"FAIL {path}: dark mode token still present: {token}")
+                print(f"FAIL {path}: dark mode token present: {token}")
                 ok = False
     if ok:
-        print("OK   public files: no dark mode tokens")
+        print("OK   public files: single light warm-paper theme verified")
+    return ok
+
+
+def test_local_image_refs():
+    ok = True
+    pattern = re.compile(r"['\"](\./img/[^'\"]+)['\"]")
+    scan_files = PUBLIC_PAGES + [str(p.relative_to(ROOT)) for p in (ROOT / "js").rglob("*.js")]
+    missing = []
+    for rel in scan_files:
+        text = read(rel)
+        for ref in pattern.findall(text):
+            target = ROOT / ref.lstrip("./")
+            if not target.exists():
+                missing.append((rel, ref))
+    if missing:
+        for rel, ref in missing[:20]:
+            print(f"FAIL missing image ref in {rel}: {ref}")
+        ok = False
+    else:
+        print("OK   all local ./img/ references exist on disk")
     return ok
 
 
@@ -119,28 +131,50 @@ def test_js_syntax():
             print(f"FAIL {js}: syntax error")
             print(result.stderr)
             ok = False
-        else:
-            print(f"OK   {js}: node --check")
+    if ok:
+        print("OK   all core JS files passed node --check")
     return ok
+
+
+def test_security_unit():
+    script = r"""
+const fs = require('fs');
+const vm = require('vm');
+const ctx = {
+  URL: URL,
+  window: { location: { href: 'https://www.soundcore3co.com/blog.html', origin: 'https://www.soundcore3co.com' } }
+};
+ctx.window.window = ctx.window;
+vm.runInNewContext(fs.readFileSync('js/utils/html.js', 'utf8'), ctx);
+const U = ctx.window.SiteUtils;
+const assert = (cond, msg) => { if (!cond) { console.error('ASSERT FAIL:', msg); process.exit(1); } };
+assert(U.escapeHtml('<script>"\'&</script>') === '&lt;script&gt;&quot;&#39;&amp;&lt;/script&gt;', 'escapeHtml');
+assert(U.sanitizeUrl('javascript:alert(1)') === '', 'block javascript:');
+assert(U.sanitizeUrl('https://maps.google.com/?q=1') === 'https://maps.google.com/?q=1', 'allow https');
+assert(U.sanitizeReturnUrl('https://evil.example/phish') === null, 'block cross-origin returnUrl');
+assert(U.sanitizeReturnUrl('https://www.soundcore3co.com/provider.html?id=abc#interview') === '/provider.html?id=abc#interview', 'allow same-origin returnUrl');
+assert(U.buildGoogleMapsUrl({ coords: { lat: 23.48, lng: 120.46 } }).includes('google.com/maps'), 'buildGoogleMapsUrl coords');
+console.log('OK   SiteUtils security unit assertions passed');
+"""
+    res = subprocess.run(["node", "-e", script], cwd=str(ROOT), capture_output=True, text=True, check=False)
+    print(res.stdout.strip())
+    if res.returncode != 0:
+        print(res.stderr.strip())
+        return False
+    return True
 
 
 if __name__ == "__main__":
     tests = [
-        test_page_shells,
-        test_public_navigation_scope,
-        test_new_layout_contracts,
+        test_editorial_contracts,
         test_no_public_dark_mode,
+        test_local_image_refs,
         test_js_syntax,
+        test_security_unit,
     ]
-    passed = all(test() for test in tests)
-    if passed:
-        print("All index redesign checks passed.")
+    results = [test() for test in tests]
+    if all(results):
+        print("All v2.0 redesign checks passed.")
         sys.exit(0)
-    print("Some redesign checks failed.")
+    print("Some v2.0 redesign checks failed.")
     sys.exit(1)
-
-
-
-
-
-

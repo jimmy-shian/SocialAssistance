@@ -4,30 +4,65 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>找不到頁面 | 聽見核心工作室</title>
+  <meta name="description" content="找不到您造訪的頁面，請回到首頁或前往探索資源頁。">
   <link rel="icon" href="favicon.ico" type="image/x-icon">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;700&display=swap">
   <link rel="stylesheet" href="./css/base.css">
   <link rel="stylesheet" href="./css/components.css">
   <link rel="stylesheet" href="./css/utilities.css">
 </head>
 <body>
   <div id="nav-placeholder"></div>
-  <main class="container page-hero">
-    <div class="grid-2">
-      <div>
-        <span class="page-hero__label">404</span>
-        <h1>這個頁面暫時找不到</h1>
-        <p class="page-hero__lead">可能是連結已移動，或內容尚未公開。你可以回到首頁，或前往探索資源重新查找。</p>
-        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:24px">
+  <main id="main-content" class="container" style="overflow-x:clip">
+    <div class="not-found-grid">
+      <div class="not-found__copy" style="position:relative;padding:12px 0">
+        <div class="not-found__halo" aria-hidden="true" style="position:relative">
+          <svg width="200" height="200" viewBox="0 0 240 240" fill="none" style="position:absolute;top:-14px;left:0;width:196px;height:196px;pointer-events:none;opacity:0.6" aria-hidden="true">
+            <defs>
+              <radialGradient id="notFoundGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#C4833B" stop-opacity="0.22"/>
+                <stop offset="65%" stop-color="#B35232" stop-opacity="0.06"/>
+                <stop offset="100%" stop-color="#F5F2EB" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <circle cx="120" cy="120" r="116" fill="url(#notFoundGlow)"/>
+            <circle cx="120" cy="120" r="92" stroke="#D6CFC0" stroke-width="1" stroke-dasharray="4 4"/>
+            <circle cx="120" cy="120" r="64" stroke="#C4833B" stroke-width="0.75" stroke-opacity="0.45"/>
+            <line x1="120" y1="12" x2="120" y2="36" stroke="#B35232" stroke-width="1" stroke-opacity="0.5"/>
+            <line x1="120" y1="204" x2="120" y2="228" stroke="#B35232" stroke-width="1" stroke-opacity="0.5"/>
+            <line x1="12" y1="120" x2="36" y2="120" stroke="#B35232" stroke-width="1" stroke-opacity="0.5"/>
+            <line x1="204" y1="120" x2="228" y2="120" stroke="#B35232" stroke-width="1" stroke-opacity="0.5"/>
+          </svg>
+        </div>
+        <div class="editorial-eyebrow" style="position:relative;z-index:1"><span class="editorial-eyebrow__num">FOLIO 404</span><span>PAGE NOT FOUND</span></div>
+        <div class="not-found__code tabular-nums" style="position:relative;z-index:1">404</div>
+        <h1 style="position:relative;z-index:1">找不到這個頁面</h1>
+        <p class="editorial-lead" style="position:relative;z-index:1">連結可能已調整，或該內容已移至新的頁面位置。你可以回到首頁，或前往探索資源重新查找。</p>
+        <div class="action-row" style="margin-top:24px;position:relative;z-index:1">
           <a class="button-primary" href="./index.html">回首頁</a>
           <a class="button-secondary" href="./explore.html">探索資源</a>
         </div>
       </div>
-      <div class="image-frame provider-hero__image"><img src="./img/puzzle-404.webp" alt="找不到頁面" loading="lazy"></div>
+      <figure class="home-hero__figure not-found__figure">
+        <div class="home-hero__frame">
+          <img src="./img/puzzle-404.webp" alt="找不到頁面插圖" loading="lazy" decoding="async">
+        </div>
+        <figcaption class="home-hero__caption">
+          <span>迷途指南拼圖 · 靜態頁庫</span>
+          <code>ARCHIVE 404</code>
+        </figcaption>
+      </figure>
     </div>
   </main>
   <div id="footer-placeholder"></div>
+  <script src="./js/utils/html.js"></script>
+  <script src="./js/toast.js"></script>
   <script src="./js/data/siteContent.js"></script>
   <script src="./js/navFooter.js"></script>
+  <script src="./js/motion.js"></script>
+  <script src="./js/ui-select.js"></script>
   <script src="./js/main.js"></script>
 </body>
 </html>
