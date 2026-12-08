@@ -396,6 +396,44 @@
     '</div>';
   }
 
+  let modalScrollRaf = 0;
+
+  function updateModalScrollState(modal) {
+    const targetModal = modal || document.getElementById('blog-lightbox-modal');
+    if (!targetModal) return;
+    const bodyEl = targetModal.querySelector('.blog-lightbox-body');
+    const topbarEl = targetModal.querySelector('.blog-lightbox-topbar');
+    const headerEl = targetModal.querySelector('.blog-lightbox-header');
+    const progressBar = targetModal.querySelector('.blog-lightbox-progress__bar');
+    if (!bodyEl || !topbarEl) return;
+
+    const maxScroll = bodyEl.scrollHeight - bodyEl.clientHeight;
+    const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, bodyEl.scrollTop / maxScroll)) : 0;
+    if (progressBar) {
+      progressBar.style.transform = 'scaleX(' + ratio.toFixed(4) + ')';
+    }
+
+    const titleEl = bodyEl.querySelector('#blog-modal-title');
+    let showHeader = false;
+    if (titleEl && bodyEl.scrollTop > 0) {
+      const titleRect = titleEl.getBoundingClientRect();
+      const topbarRect = topbarEl.getBoundingClientRect();
+      showHeader = titleRect.bottom <= topbarRect.bottom + 8;
+    }
+    topbarEl.classList.toggle('is-scrolled', showHeader);
+    if (headerEl) {
+      headerEl.setAttribute('aria-hidden', String(!showHeader));
+    }
+  }
+
+  function scheduleModalScrollUpdate(modal) {
+    if (modalScrollRaf) return;
+    modalScrollRaf = window.requestAnimationFrame(function () {
+      modalScrollRaf = 0;
+      updateModalScrollState(modal);
+    });
+  }
+
   function ensureModal() {
     let modal = document.getElementById('blog-lightbox-modal');
     if (modal) return modal;
@@ -407,11 +445,29 @@
       '<div class="blog-lightbox-backdrop" data-close-blog></div>' +
       '<article class="blog-lightbox-panel" role="dialog" aria-modal="true" aria-labelledby="blog-modal-title">' +
         '<div class="blog-lightbox-topbar">' +
+          '<div class="blog-lightbox-header" aria-hidden="true">' +
+            '<div class="blog-lightbox-header__title"></div>' +
+            '<div class="blog-lightbox-header__meta"></div>' +
+          '</div>' +
           '<button type="button" class="blog-lightbox-close" data-close-blog aria-label="關閉">×</button>' +
+          '<div class="blog-lightbox-progress" aria-hidden="true"><div class="blog-lightbox-progress__bar"></div></div>' +
         '</div>' +
         '<div class="blog-lightbox-body"></div>' +
       '</article>';
     document.body.appendChild(modal);
+
+    const bodyEl = modal.querySelector('.blog-lightbox-body');
+    if (bodyEl) {
+      bodyEl.addEventListener('scroll', function () {
+        scheduleModalScrollUpdate(modal);
+      }, { passive: true });
+    }
+
+    window.addEventListener('resize', function () {
+      if (modal.classList.contains('open')) {
+        scheduleModalScrollUpdate(modal);
+      }
+    });
 
     modal.addEventListener('click', function (e) {
       if (e.target.closest('[data-close-blog]')) {
@@ -427,6 +483,20 @@
     return modal;
   }
 
+  function populateModalTopbar(modal, post, meta) {
+    const titleEl = modal.querySelector('.blog-lightbox-header__title');
+    const metaEl = modal.querySelector('.blog-lightbox-header__meta');
+    if (titleEl) {
+      titleEl.textContent = post.title || '';
+    }
+    if (metaEl) {
+      metaEl.innerHTML =
+        '<span class="meta-tag meta-tag--' + U.escapeHtml(post.category || 'daily') + '">' + U.escapeHtml(LABELS[post.category] || post.category || '') + '</span>' +
+        (post.date ? '<span class="tabular-nums">' + U.escapeHtml(post.date) + '</span>' : '') +
+        (meta && meta.subject ? '<span class="blog-lightbox-header__subject">' + U.escapeHtml(meta.subject) + '</span>' : '');
+    }
+  }
+
   function openPost(id) {
     const found = sortedPosts().find(function (entry) { return String(entry.post.id) === String(id); });
     if (!found) return;
@@ -434,10 +504,12 @@
     lastTriggerEl = document.activeElement;
     const modal = ensureModal();
     const bodyEl = modal.querySelector('.blog-lightbox-body');
+    populateModalTopbar(modal, found.post, found.meta);
     bodyEl.innerHTML = modalContent(found.post);
     bodyEl.scrollTop = 0;
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
+    updateModalScrollState(modal);
     syncBodyLock();
     const closeBtn = modal.querySelector('.blog-lightbox-close');
     if (closeBtn) closeBtn.focus();
